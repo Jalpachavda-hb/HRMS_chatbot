@@ -67,7 +67,7 @@ export default function ChatbotButton() {
     setInputValue('');
     setLoading(true);
 
-    const apiBaseUrl = import.meta.env.VITE_API_BASE_URL || 'https://tdxfswzsclkzywqhyebozw6mny0lygvi.lambda-url.ap-south-1.on.aws';
+    const apiBaseUrl = import.meta.env.VITE_API_BASE_URL || 'https://i0yhro3bib.execute-api.ap-south-1.amazonaws.com/';
     let queryMessage = text;
 
     // Check if query is about timesheets
