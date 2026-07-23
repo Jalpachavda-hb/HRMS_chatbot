@@ -205,7 +205,7 @@ export default function ChatbotButton() {
     <div className="fixed bottom-7 right-7 z-50 flex flex-col items-end font-medium">
       {/* Floating Chat Modal */}
       {isOpen && (
-        <div className="mb-1 flex h-[650px] w-[92vw] sm:w-[640px] flex-col overflow-hidden rounded-2xl border border-violet-100 bg-white shadow-2xl shadow-violet-950/20 animate-in fade-in slide-in-from-bottom-5 duration-200">
+        <div className="mb-1 flex h-[650px] max-h-[calc(100vh-200px)] w-[92vw] sm:w-[640px] flex-col overflow-hidden rounded-2xl border border-violet-100 bg-white shadow-2xl shadow-violet-950/20 animate-in fade-in slide-in-from-bottom-5 duration-200">
           {/* Chat Header styled in rgb(106, 74, 203) / #6A4ACB */}
           <div className="flex items-center justify-between bg-gradient-to-r from-[rgb(106,74,203)] via-[#6A4ACB] to-[#5538b5] px-5 py-3 text-white">
             <div className="flex items-center gap-3">
@@ -483,7 +483,7 @@ export default function ChatbotButton() {
         <img 
           src="/chatboat.png" 
           alt="Chatbot" 
-          className="h-35 w-35 object-contain drop-shadow-md" 
+          className="h-20 w-20 sm:h-24 sm:w-24 object-contain drop-shadow-md animate-float-chatbot" 
         />
       </button>
     </div>

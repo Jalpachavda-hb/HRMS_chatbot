@@ -74,3 +74,16 @@ button, input, textarea, select {
 .animate-pulse-hackberry {
   animation: pulse-hackberry 2.5s cubic-bezier(0.4, 0, 0.6, 1) infinite;
 }
+
+@keyframes float-chatbot {
+  0%, 100% {
+    transform: translateY(0);
+  }
+  50% {
+    transform: translateY(-8px);
+  }
+}
+
+.animate-float-chatbot {
+  animation: float-chatbot 3s ease-in-out infinite;
+}
