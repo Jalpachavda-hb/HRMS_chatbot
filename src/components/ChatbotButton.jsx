@@ -21,7 +21,7 @@ export default function ChatbotButton() {
     if (isOpen && employees.length === 0) {
       const fetchEmployees = async () => {
         try {
-          const apiBaseUrl = import.meta.env.VITE_API_BASE_URL || 'https://tdxfswzsclkzywqhyebozw6mny0lygvi.lambda-url.ap-south-1.on.aws';
+          const apiBaseUrl = import.meta.env.VITE_API_BASE_URL || 'https://i0yhro3bib.execute-api.ap-south-1.amazonaws.com/';
           const response = await fetch(`${apiBaseUrl}/chat`, {
             method: 'POST',
             headers: {
