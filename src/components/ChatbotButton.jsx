@@ -1,31 +1,7 @@
-import React, { useState } from 'react';
+import React, { useState, useEffect } from 'react';
 import { Bot, X, Send, Download, FileSpreadsheet, Loader2, Calendar, Database, SearchX } from 'lucide-react';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
-
-// Fallback Dummy API Datasets for Offline Mode
-const DUMMY_API_DATA = {
-  leaves: [
-    { type: 'Casual Leave', quota: 12, used: 5, remaining: 7, pending: 1, status: 'Active' },
-    { type: 'Sick Leave', quota: 10, used: 4, remaining: 6, pending: 0, status: 'Active' },
-    { type: 'Earned Leave', quota: 15, used: 2, remaining: 13, pending: 0, status: 'Active' },
-    { type: 'Maternity/Paternity', quota: 90, used: 0, remaining: 90, pending: 0, status: 'Eligible' },
-    { type: 'Compensatory Off', quota: 3, used: 1, remaining: 2, pending: 0, status: 'Active' }
-  ],
-  attendance: [
-    { date: '21 Jul 2026', shift: '09:00 - 18:00', inTime: '09:14 AM', outTime: '06:05 PM', hours: '8h 51m', status: 'On Time' },
-    { date: '20 Jul 2026', shift: '09:00 - 18:00', inTime: '09:08 AM', outTime: '06:12 PM', hours: '9h 04m', status: 'On Time' },
-    { date: '19 Jul 2026', shift: '09:00 - 18:00', inTime: '09:32 AM', outTime: '06:30 PM', hours: '8h 58m', status: 'Grace Late' },
-    { date: '18 Jul 2026', shift: '09:00 - 18:00', inTime: '09:02 AM', outTime: '06:00 PM', hours: '8h 58m', status: 'On Time' },
-    { date: '17 Jul 2026', shift: '09:00 - 18:00', inTime: '09:15 AM', outTime: '06:10 PM', hours: '8h 55m', status: 'On Time' }
-  ],
-  payroll: [
-    { month: 'June 2026', basic: '$4,500', hra: '$1,800', bonus: '$500', tax: '$620', netPay: '$6,180', status: 'Paid' },
-    { month: 'May 2026', basic: '$4,500', hra: '$1,800', bonus: '$350', tax: '$610', netPay: '$6,040', status: 'Paid' },
-    { month: 'April 2026', basic: '$4,500', hra: '$1,800', bonus: '$0', tax: '$590', netPay: '$5,710', status: 'Paid' },
-    { month: 'March 2026', basic: '$4,200', hra: '$1,700', bonus: '$800', tax: '$630', netPay: '$6,070', status: 'Paid' }
-  ]
-};
 
 export default function ChatbotButton() {
   const [isOpen, setIsOpen] = useState(false);
@@ -39,6 +15,42 @@ export default function ChatbotButton() {
     }
   ]);
   const [inputValue, setInputValue] = useState('');
+  const [employees, setEmployees] = useState([]);
+
+  useEffect(() => {
+    if (isOpen && employees.length === 0) {
+      const fetchEmployees = async () => {
+        try {
+          const apiBaseUrl = import.meta.env.VITE_API_BASE_URL;
+          const response = await fetch(`${apiBaseUrl}/chat`, {
+            method: 'POST',
+            headers: {
+              'accept': 'application/json',
+              'Content-Type': 'application/json'
+            },
+            body: JSON.stringify({ message: 'show all employees' })
+          });
+          if (response.ok) {
+            const resData = await response.json();
+            if (resData && Array.isArray(resData.data)) {
+              const uniqueEmps = [];
+              const seen = new Set();
+              for (const emp of resData.data) {
+                if (emp && emp.id && !seen.has(emp.id)) {
+                  seen.add(emp.id);
+                  uniqueEmps.push(emp);
+                }
+              }
+              setEmployees(uniqueEmps);
+            }
+          }
+        } catch (err) {
+          console.warn('Failed to load employees list:', err);
+        }
+      };
+      fetchEmployees();
+    }
+  }, [isOpen, employees.length]);
 
   const handleSend = async (textToSend, dataType = null) => {
     const text = textToSend || inputValue;
@@ -56,15 +68,38 @@ export default function ChatbotButton() {
     setLoading(true);
 
     const apiBaseUrl = import.meta.env.VITE_API_BASE_URL;
+    let queryMessage = text;
+
+    // Check if query is about timesheets
+    const lowerQuery = text.toLowerCase();
+    if (lowerQuery.includes('timesheet') || lowerQuery.includes('time sheet') || lowerQuery.includes('time_sheet')) {
+      const matchedEmp = employees.find(emp => {
+        if (!emp.name) return false;
+        const empNameLower = emp.name.toLowerCase();
+        if (lowerQuery.includes(empNameLower)) return true;
+        
+        // Reverse/permutation match (e.g. "Pritesh Desai" when DB has "Desai Pritesh")
+        const nameParts = empNameLower.split(/\s+/).filter(part => part.length > 2);
+        if (nameParts.length > 0 && nameParts.every(part => lowerQuery.includes(part))) {
+          return true;
+        }
+        return false;
+      });
+
+      if (matchedEmp && matchedEmp.user_id) {
+        queryMessage = `show all details of timesheets where employee_id is ${matchedEmp.user_id}`;
+        console.log(`Intercepted timesheet query. Rewriting to: ${queryMessage}`);
+      }
+    }
 
     try {
-      const response = await fetch(`${apiBaseUrl}`, {
+      const response = await fetch(`${apiBaseUrl}/chat`, {
         method: 'POST',
         headers: {
           'accept': 'application/json',
           'Content-Type': 'application/json'
         },
-        body: JSON.stringify({ message: text })
+        body: JSON.stringify({ message: queryMessage })
       });
 
       if (!response.ok) {
@@ -146,59 +181,17 @@ export default function ChatbotButton() {
       setMessages((prev) => [...prev, botResponseMsg]);
 
     } catch (err) {
-      console.warn('API fetch failed, fallback mode triggered:', err);
+      console.error('API fetch failed:', err);
       setLoading(false);
 
-      let fallbackMsg = null;
-      const lower = text.toLowerCase();
+      const errorMsg = {
+        id: Date.now() + 1,
+        sender: 'bot',
+        type: 'text',
+        text: "I'm having trouble reaching the server right now. Please try again in a few moments."
+      };
 
-      if (dataType === 'leaves' || lower.includes('leave') || lower.includes('quota')) {
-        fallbackMsg = {
-          id: Date.now() + 1,
-          sender: 'bot',
-          type: 'table',
-          tableType: 'leaves',
-          title: ' Employee Leave Quota & History',
-          data: DUMMY_API_DATA.leaves,
-          text: 'Here is your leave entitlement and usage history:'
-        };
-      } else if (dataType === 'attendance' || lower.includes('attendance') || lower.includes('clock')) {
-        fallbackMsg = {
-          id: Date.now() + 1,
-          sender: 'bot',
-          type: 'table',
-          tableType: 'attendance',
-          title: '⏱ Recent Attendance & Shift Logs',
-          data: DUMMY_API_DATA.attendance,
-          text: 'Here are your recent shift attendance details:'
-        };
-      } else if (dataType === 'payroll' || lower.includes('payslip') || lower.includes('salary') || lower.includes('payroll')) {
-        fallbackMsg = {
-          id: Date.now() + 1,
-          sender: 'bot',
-          type: 'table',
-          tableType: 'payroll',
-          title: ' Salary & Payroll Summary',
-          data: DUMMY_API_DATA.payroll,
-          text: 'Here is your recent payslip summary:'
-        };
-      } else if (lower.includes('pritesh') || lower.includes('desai') || lower.includes('empty')) {
-        fallbackMsg = {
-          id: Date.now() + 1,
-          sender: 'bot',
-          type: 'text',
-          text: 'I couldn\'t find any records matching your request.'
-        };
-      } else {
-        fallbackMsg = {
-          id: Date.now() + 1,
-          sender: 'bot',
-          type: 'text',
-          text: 'I\'m having trouble reaching the server right now. Please try again in a few moments.'
-        };
-      }
-
-      setMessages((prev) => [...prev, fallbackMsg]);
+      setMessages((prev) => [...prev, errorMsg]);
     }
   };
 
@@ -209,34 +202,34 @@ export default function ChatbotButton() {
   };
 
   return (
-    <div className="fixed bottom-7 right-7 z-50 flex flex-col items-end font-normal">
+    <div className="fixed bottom-7 right-7 z-50 flex flex-col items-end font-medium">
       {/* Floating Chat Modal */}
       {isOpen && (
-        <div className="mb-1 flex h-[650px] w-[92vw] sm:w-[640px] flex-col overflow-hidden rounded-3xl border border-violet-100 bg-white shadow-2xl shadow-violet-950/20 animate-in fade-in slide-in-from-bottom-5 duration-200">
+        <div className="mb-1 flex h-[650px] w-[92vw] sm:w-[640px] flex-col overflow-hidden rounded-2xl border border-violet-100 bg-white shadow-2xl shadow-violet-950/20 animate-in fade-in slide-in-from-bottom-5 duration-200">
           {/* Chat Header styled in rgb(106, 74, 203) / #6A4ACB */}
-          <div className="flex items-center justify-between bg-gradient-to-r from-[rgb(106,74,203)] via-[#6A4ACB] to-[#5538b5] px-5 py-2.5 text-white">
+          <div className="flex items-center justify-between bg-gradient-to-r from-[rgb(106,74,203)] via-[#6A4ACB] to-[#5538b5] px-5 py-3 text-white">
             <div className="flex items-center gap-3">
               <div>
-                <h4 className="text-sm font-medium text-white">Have any question?</h4>
+                <h4 className="text-base font-semibold text-white">Have any question?</h4>
               </div>
             </div> 
             <Button
               variant="ghost"
               size="icon"
-              className="h-8 w-8 text-violet-100 hover:bg-white/20 hover:text-white rounded-xl"
+              className="h-10 w-10 text-violet-100 hover:bg-white/20 hover:text-white rounded-xl"
               onClick={() => setIsOpen(false)}
             >
-              <X className="h-4 w-4" />
+              <X className="h-5 w-5" />
             </Button>
           </div>
 
           {/* Chat Messages */}
-          <div className="flex-1 overflow-y-auto bg-slate-50/70 p-4 space-y-4 font-normal">
+          <div className="flex-1 overflow-y-auto bg-slate-50/70 p-4 space-y-4 font-medium">
             {messages.map((msg) => (
               <div key={msg.id} className="flex flex-col gap-2">
                 {/* User or Bot Bubble */}
                 <div
-                  className={`max-w-[95%] rounded-2xl px-4 py-3 text-xs leading-relaxed font-normal ${
+                  className={`max-w-[95%] rounded-2xl px-4 py-3 text-sm leading-relaxed font-medium ${
                     msg.sender === 'bot'
                       ? 'self-start rounded-tl-xs bg-white text-slate-800 border border-slate-200/80 shadow-2xs'
                       : 'ml-auto rounded-tr-xs bg-[rgb(106,74,203)] text-white shadow-xs'
@@ -248,12 +241,12 @@ export default function ChatbotButton() {
                   {msg.type === 'dynamic_table' && (
                     <div className="mt-3 space-y-2">
                       <div className="flex items-center justify-between gap-2">
-                        <span className="text-xs font-semibold text-[rgb(106,74,203)] flex items-center gap-1.5">
-                          <FileSpreadsheet className="h-3.5 w-3.5 text-[rgb(106,74,203)]" />
-                          {msg.title || 'Search Results'}
+                        <span className="text-xs font-semibold text-[rgb(106,74,203)] inline-flex items-center gap-1.5">
+                          <FileSpreadsheet className="h-3.5 w-3.5 shrink-0 text-[rgb(106,74,203)]" />
+                          <span className="leading-none">{msg.title || 'Search Results'}</span>
                         </span>
                         {typeof msg.totalRows === 'number' && (
-                          <span className="text-[10px] font-normal px-2 py-0.5 rounded-full bg-violet-50 text-[rgb(106,74,203)] border border-violet-200">
+                          <span className="text-[8px] font-normal px-2 py-0.5 rounded-full bg-violet-50 text-[rgb(106,74,203)] border border-violet-200">
                             Total Results: {msg.totalRows}
                           </span>
                         )}
@@ -261,11 +254,11 @@ export default function ChatbotButton() {
 
                       <div className="w-full overflow-x-auto rounded-xl border border-violet-100 bg-white shadow-2xs">
                         {msg.data && msg.data.length > 0 ? (
-                          <table className="w-full text-left text-xs min-w-[450px]">
-                            <thead className="bg-[rgb(106,74,203)] text-white text-[11px] font-normal">
+                          <table className="w-full text-left text-sm min-w-[450px]">
+                            <thead className="bg-[rgb(106,74,203)] text-white text-xs font-semibold">
                               <tr>
                                 {Object.keys(msg.data[0] || {}).map((colKey, colIdx) => (
-                                  <th key={colIdx} className="px-3.5 py-2.5 capitalize whitespace-nowrap">
+                                  <th key={colIdx} className="px-3.5 py-2.5 capitalize whitespace-nowrap font-semibold">
                                     {colKey.replace(/_/g, ' ')}
                                   </th>
                                 ))}
@@ -275,7 +268,7 @@ export default function ChatbotButton() {
                               {msg.data.map((rowObj, rowIdx) => (
                                 <tr key={rowIdx} className="hover:bg-slate-50/80 transition-colors">
                                   {Object.keys(rowObj).map((colKey, colIdx) => (
-                                    <td key={colIdx} className="px-3.5 py-2.5 font-normal text-slate-800 whitespace-nowrap">
+                                    <td key={colIdx} className="px-3.5 py-2.5 font-medium text-slate-800 whitespace-nowrap">
                                       {typeof rowObj[colKey] === 'object' ? JSON.stringify(rowObj[colKey]) : String(rowObj[colKey] ?? '')}
                                     </td>
                                   ))}
@@ -285,11 +278,11 @@ export default function ChatbotButton() {
                           </table>
                         ) : (
                           /* Render Clean "No Data Found" Table */
-                          <table className="w-full text-left text-xs min-w-[320px]">
-                            <thead className="bg-[rgb(106,74,203)] text-white text-[11px] font-normal">
+                          <table className="w-full text-left text-sm min-w-[320px]">
+                            <thead className="bg-[rgb(106,74,203)] text-white text-xs font-semibold">
                               <tr>
-                                <th className="px-3.5 py-2.5">Result Status</th>
-                                <th className="px-3.5 py-2.5 text-center">Total Records</th>
+                                <th className="px-3.5 py-2.5 font-semibold">Result Status</th>
+                                <th className="px-3.5 py-2.5 text-center font-semibold">Total Records</th>
                               </tr>
                             </thead>
                             <tbody>
@@ -297,8 +290,8 @@ export default function ChatbotButton() {
                                 <td colSpan={2} className="px-6 py-7 text-center bg-slate-50/50">
                                   <div className="flex flex-col items-center justify-center gap-1.5">
                                     <SearchX className="h-6 w-6 text-slate-400" />
-                                    <span className="text-xs font-semibold text-slate-700">No data found</span>
-                                    <span className="text-[11px] text-slate-500 font-normal">
+                                    <span className="text-sm font-semibold text-slate-700">No data found</span>
+                                    <span className="text-xs text-slate-500 font-medium">
                                       No matching records were found.
                                     </span>
                                   </div>
@@ -321,25 +314,25 @@ export default function ChatbotButton() {
 
                       <div className="w-full overflow-x-auto rounded-xl border border-violet-100 bg-white shadow-2xs">
                         {msg.tableType === 'leaves' && (
-                          <table className="w-full text-left text-xs min-w-[500px]">
-                            <thead className="bg-[rgb(106,74,203)] text-white text-[11px] font-normal">
+                          <table className="w-full text-left text-sm min-w-[500px]">
+                            <thead className="bg-[rgb(106,74,203)] text-white text-xs font-semibold">
                               <tr>
-                                <th className="px-3.5 py-2.5">Leave Type</th>
-                                <th className="px-3.5 py-2.5 text-center">Quota</th>
-                                <th className="px-3.5 py-2.5 text-center">Used</th>
-                                <th className="px-3.5 py-2.5 text-center">Remaining</th>
-                                <th className="px-3.5 py-2.5 text-center">Status</th>
+                                <th className="px-3.5 py-2.5 font-semibold">Leave Type</th>
+                                <th className="px-3.5 py-2.5 text-center font-semibold">Quota</th>
+                                <th className="px-3.5 py-2.5 text-center font-semibold">Used</th>
+                                <th className="px-3.5 py-2.5 text-center font-semibold">Remaining</th>
+                                <th className="px-3.5 py-2.5 text-center font-semibold">Status</th>
                               </tr>
                             </thead>
                             <tbody className="divide-y divide-slate-100 text-slate-700">
                               {msg.data.map((row, idx) => (
                                 <tr key={idx} className="hover:bg-slate-50/80 transition-colors">
-                                  <td className="px-3.5 py-2.5 font-normal text-slate-900 whitespace-nowrap">{row.type}</td>
-                                  <td className="px-3.5 py-2.5 text-center font-normal">{row.quota}</td>
-                                  <td className="px-3.5 py-2.5 text-center font-normal text-amber-700">{row.used}</td>
-                                  <td className="px-3.5 py-2.5 text-center font-normal text-[#3d851e]">{row.remaining}</td>
+                                  <td className="px-3.5 py-2.5 font-medium text-slate-900 whitespace-nowrap">{row.type}</td>
+                                  <td className="px-3.5 py-2.5 text-center font-medium">{row.quota}</td>
+                                  <td className="px-3.5 py-2.5 text-center font-medium text-amber-700">{row.used}</td>
+                                  <td className="px-3.5 py-2.5 text-center font-medium text-[#3d851e]">{row.remaining}</td>
                                   <td className="px-3.5 py-2.5 text-center">
-                                    <span className="inline-flex rounded-md bg-green-50 px-2 py-0.5 text-[10px] font-normal text-[#3d851e] border border-green-200">
+                                    <span className="inline-flex rounded-md bg-green-50 px-2 py-0.5 text-[11px] font-medium text-[#3d851e] border border-green-200">
                                       {row.status}
                                     </span>
                                   </td>
@@ -350,27 +343,27 @@ export default function ChatbotButton() {
                         )}
 
                         {msg.tableType === 'attendance' && (
-                          <table className="w-full text-left text-xs min-w-[550px]">
-                            <thead className="bg-[rgb(106,74,203)] text-white text-[11px] font-normal">
+                          <table className="w-full text-left text-sm min-w-[550px]">
+                            <thead className="bg-[rgb(106,74,203)] text-white text-xs font-semibold">
                               <tr>
-                                <th className="px-3.5 py-2.5">Date</th>
-                                <th className="px-3.5 py-2.5">Shift</th>
-                                <th className="px-3.5 py-2.5">Clock In</th>
-                                <th className="px-3.5 py-2.5">Clock Out</th>
-                                <th className="px-3.5 py-2.5">Work Hours</th>
-                                <th className="px-3.5 py-2.5 text-center">Status</th>
+                                <th className="px-3.5 py-2.5 font-semibold">Date</th>
+                                <th className="px-3.5 py-2.5 font-semibold">Shift</th>
+                                <th className="px-3.5 py-2.5 font-semibold">Clock In</th>
+                                <th className="px-3.5 py-2.5 font-semibold">Clock Out</th>
+                                <th className="px-3.5 py-2.5 font-semibold">Work Hours</th>
+                                <th className="px-3.5 py-2.5 text-center font-semibold">Status</th>
                               </tr>
                             </thead>
                             <tbody className="divide-y divide-slate-100 text-slate-700">
                               {msg.data.map((row, idx) => (
                                 <tr key={idx} className="hover:bg-slate-50/80 transition-colors">
-                                  <td className="px-3.5 py-2.5 font-normal text-slate-900 whitespace-nowrap">{row.date}</td>
-                                  <td className="px-3.5 py-2.5 whitespace-nowrap text-slate-500">{row.shift}</td>
-                                  <td className="px-3.5 py-2.5 text-[#3d851e] whitespace-nowrap font-normal">{row.inTime}</td>
-                                  <td className="px-3.5 py-2.5 text-slate-600 whitespace-nowrap font-normal">{row.outTime}</td>
-                                  <td className="px-3.5 py-2.5 font-normal text-slate-900 whitespace-nowrap">{row.hours}</td>
+                                  <td className="px-3.5 py-2.5 font-medium text-slate-900 whitespace-nowrap">{row.date}</td>
+                                  <td className="px-3.5 py-2.5 whitespace-nowrap text-slate-500 font-medium">{row.shift}</td>
+                                  <td className="px-3.5 py-2.5 text-[#3d851e] whitespace-nowrap font-medium">{row.inTime}</td>
+                                  <td className="px-3.5 py-2.5 text-slate-600 whitespace-nowrap font-medium">{row.outTime}</td>
+                                  <td className="px-3.5 py-2.5 font-medium text-slate-900 whitespace-nowrap">{row.hours}</td>
                                   <td className="px-3.5 py-2.5 text-center">
-                                    <span className={`inline-flex rounded-md px-2 py-0.5 text-[10px] font-normal border ${row.status === 'On Time' ? 'bg-green-50 text-[#3d851e] border-green-200' : 'bg-amber-50 text-amber-700 border-amber-200'}`}>
+                                    <span className={`inline-flex rounded-md px-2 py-0.5 text-[11px] font-medium border ${row.status === 'On Time' ? 'bg-green-50 text-[#3d851e] border-green-200' : 'bg-amber-50 text-amber-700 border-amber-200'}`}>
                                       {row.status}
                                     </span>
                                   </td>
@@ -381,31 +374,31 @@ export default function ChatbotButton() {
                         )}
 
                         {msg.tableType === 'payroll' && (
-                          <table className="w-full text-left text-xs min-w-[550px]">
-                            <thead className="bg-[rgb(106,74,203)] text-white text-[11px] font-normal">
+                          <table className="w-full text-left text-sm min-w-[550px]">
+                            <thead className="bg-[rgb(106,74,203)] text-white text-xs font-semibold">
                               <tr>
-                                <th className="px-3.5 py-2.5">Month</th>
-                                <th className="px-3.5 py-2.5">Basic</th>
-                                <th className="px-3.5 py-2.5">HRA</th>
-                                <th className="px-3.5 py-2.5">Bonus</th>
-                                <th className="px-3.5 py-2.5">Deduction</th>
-                                <th className="px-3.5 py-2.5">Net Salary</th>
-                                <th className="px-3.5 py-2.5 text-center">Payslip</th>
+                                <th className="px-3.5 py-2.5 font-semibold">Month</th>
+                                <th className="px-3.5 py-2.5 font-semibold">Basic</th>
+                                <th className="px-3.5 py-2.5 font-semibold">HRA</th>
+                                <th className="px-3.5 py-2.5 font-semibold">Bonus</th>
+                                <th className="px-3.5 py-2.5 font-semibold">Deduction</th>
+                                <th className="px-3.5 py-2.5 font-semibold">Net Salary</th>
+                                <th className="px-3.5 py-2.5 text-center font-semibold">Payslip</th>
                               </tr>
                             </thead>
                             <tbody className="divide-y divide-slate-100 text-slate-700">
                               {msg.data.map((row, idx) => (
                                 <tr key={idx} className="hover:bg-slate-50/80 transition-colors">
-                                  <td className="px-3.5 py-2.5 font-normal text-slate-900 whitespace-nowrap">{row.month}</td>
-                                  <td className="px-3.5 py-2.5 font-normal">{row.basic}</td>
-                                  <td className="px-3.5 py-2.5 font-normal">{row.hra}</td>
-                                  <td className="px-3.5 py-2.5 text-[#3d851e] font-normal">{row.bonus}</td>
-                                  <td className="px-3.5 py-2.5 text-rose-600 font-normal">{row.tax}</td>
-                                  <td className="px-3.5 py-2.5 font-normal text-[rgb(106,74,203)] whitespace-nowrap">{row.netPay}</td>
+                                  <td className="px-3.5 py-2.5 font-medium text-slate-900 whitespace-nowrap">{row.month}</td>
+                                  <td className="px-3.5 py-2.5 font-medium">{row.basic}</td>
+                                  <td className="px-3.5 py-2.5 font-medium">{row.hra}</td>
+                                  <td className="px-3.5 py-2.5 text-[#3d851e] font-medium">{row.bonus}</td>
+                                  <td className="px-3.5 py-2.5 text-rose-600 font-medium">{row.tax}</td>
+                                  <td className="px-3.5 py-2.5 font-medium text-[rgb(106,74,203)] whitespace-nowrap">{row.netPay}</td>
                                   <td className="px-3.5 py-2.5 text-center">
-                                    <button className="inline-flex items-center gap-1 rounded-md bg-violet-50 px-2 py-1 text-[10px] font-normal text-[rgb(106,74,203)] border border-violet-200 hover:bg-violet-100 transition-colors">
-                                      <Download className="h-3 w-3" />
-                                      PDF
+                                    <button className="inline-flex items-center justify-center gap-1 rounded-md bg-violet-50 px-2 py-1 text-[11px] font-medium text-[rgb(106,74,203)] border border-violet-200 hover:bg-violet-100 transition-colors">
+                                      <Download className="h-3 w-3 shrink-0" />
+                                      <span className="leading-none">PDF</span>
                                     </button>
                                   </td>
                                 </tr>
@@ -431,30 +424,30 @@ export default function ChatbotButton() {
             {/* Quick Prompt Chips */}
             {messages.length <= 2 && !loading && (
               <div className="flex flex-col gap-2 pt-2">
-                <span className="text-[11px] font-normal text-slate-500">Quick Test Prompts:</span>
+                <span className="text-xs font-semibold text-slate-500">Quick Test Prompts:</span>
                 <div className="flex flex-wrap gap-2">
                   <button
                     onClick={() => handleSend('give me holidays in next month')}
-                    className="flex items-center gap-1.5 rounded-xl border border-violet-200 bg-white px-3 py-1.5 text-[11px] font-normal text-[rgb(106,74,203)] shadow-2xs hover:bg-violet-50 transition-colors"
+                    className="inline-flex items-center gap-1.5 rounded-xl border border-violet-200 bg-white px-3.5 py-2 text-xs font-semibold text-[rgb(106,74,203)] shadow-2xs hover:bg-violet-50 transition-colors"
                   >
-                    <Calendar className="h-3.5 w-3.5 text-[rgb(106,74,203)]" />
-                    <span>Give me holidays in next month</span>
+                    <Calendar className="h-3.5 w-3.5 shrink-0 text-[rgb(106,74,203)]" />
+                    <span className="leading-none">Give me holidays in next month</span>
                   </button>
 
                   <button
                     onClick={() => handleSend('Search Pritesh Desai timesheet')}
-                    className="flex items-center gap-1.5 rounded-xl border border-violet-200 bg-white px-3 py-1.5 text-[11px] font-normal text-[rgb(106,74,203)] shadow-2xs hover:bg-violet-50 transition-colors"
+                    className="inline-flex items-center gap-1.5 rounded-xl border border-violet-200 bg-white px-3.5 py-2 text-xs font-semibold text-[rgb(106,74,203)] shadow-2xs hover:bg-violet-50 transition-colors"
                   >
-                    <SearchX className="h-3.5 w-3.5 text-[rgb(106,74,203)]" />
-                    <span>Search Pritesh Desai Timesheet</span>
+                    <SearchX className="h-3.5 w-3.5 shrink-0 text-[rgb(106,74,203)]" />
+                    <span className="leading-none">Search Pritesh Desai Timesheet</span>
                   </button>
 
                   <button
                     onClick={() => handleSend('Show Employee Leave Records', 'leaves')}
-                    className="flex items-center gap-1.5 rounded-xl border border-violet-200 bg-white px-3 py-1.5 text-[11px] font-normal text-[rgb(106,74,203)] shadow-2xs hover:bg-violet-50 transition-colors"
+                    className="inline-flex items-center gap-1.5 rounded-xl border border-violet-200 bg-white px-3.5 py-2 text-xs font-semibold text-[rgb(106,74,203)] shadow-2xs hover:bg-violet-50 transition-colors"
                   >
-                    <FileSpreadsheet className="h-3.5 w-3.5 text-[rgb(106,74,203)]" />
-                    <span> Leave Records Table</span>
+                    <FileSpreadsheet className="h-3.5 w-3.5 shrink-0 text-[rgb(106,74,203)]" />
+                    <span className="leading-none">Leave Records Table</span>
                   </button>
                 </div>
               </div>
@@ -469,12 +462,12 @@ export default function ChatbotButton() {
               value={inputValue}
               onChange={(e) => setInputValue(e.target.value)}
               onKeyDown={handleKeyPress}
-              className="text-xs border-slate-200 bg-slate-50 focus-visible:bg-white focus-visible:ring-[rgb(106,74,203)] text-slate-800 placeholder:text-slate-400 font-normal"
+              className="text-sm border-slate-200 bg-slate-50 focus-visible:bg-white focus-visible:ring-[rgb(106,74,203)] text-slate-800 placeholder:text-slate-400 font-semibold"
             />
             <Button
               size="icon"
               onClick={() => handleSend()}
-              className="h-10 w-10 shrink-0 rounded-full bg-[rgb(106,74,203)] hover:bg-[#583bb3] text-white shadow-sm font-normal"
+              className="h-10 w-10 shrink-0 rounded-full bg-[rgb(106,74,203)] hover:bg-[#583bb3] text-white shadow-sm font-semibold"
             >
               <Send className="h-4 w-4 text-white" />
             </Button>
@@ -490,7 +483,7 @@ export default function ChatbotButton() {
         <img 
           src="/chatboat.png" 
           alt="Chatbot" 
-          className="h-24 w-24 object-contain drop-shadow-md" 
+          className="h-35 w-35 object-contain drop-shadow-md" 
         />
       </button>
     </div>
