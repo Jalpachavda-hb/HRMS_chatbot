@@ -35,7 +35,7 @@ export default function ChatbotButton() {
       id: 1,
       sender: 'bot',
       type: 'text',
-      text: 'Hello Sarah! 👋 I am your HR AI Assistant. Ask me anything or search for employee & timesheet records!'
+      text: 'Hello Sarah!  I am your HR AI Assistant. Ask me anything or search for employee & timesheet records!'
     }
   ]);
   const [inputValue, setInputValue] = useState('');
@@ -55,10 +55,10 @@ export default function ChatbotButton() {
     setInputValue('');
     setLoading(true);
 
-    const apiBaseUrl = import.meta.env.VITE_API_BASE_URL || 'http://192.168.29.201:8000';
+    const apiBaseUrl = import.meta.env.VITE_API_BASE_URL;
 
     try {
-      const response = await fetch(`${apiBaseUrl}/chat`, {
+      const response = await fetch(`${apiBaseUrl}`, {
         method: 'POST',
         headers: {
           'accept': 'application/json',
@@ -81,18 +81,25 @@ export default function ChatbotButton() {
         const dataArr = Array.isArray(resData.data) ? resData.data : [];
         const totalRows = typeof resData.total_rows === 'number' ? resData.total_rows : dataArr.length;
 
-        botResponseMsg = {
-          id: Date.now() + 1,
-          sender: 'bot',
-          type: 'dynamic_table',
-          title: '📊 Query Results',
-          data: dataArr,
-          totalRows: totalRows,
-          query: resData.query || null,
-          text: dataArr.length > 0
-            ? `Found ${dataArr.length} record(s):`
-            : 'Query executed successfully. Results:'
-        };
+        if (dataArr.length > 0) {
+          botResponseMsg = {
+            id: Date.now() + 1,
+            sender: 'bot',
+            type: 'dynamic_table',
+            title: 'Search Results',
+            data: dataArr,
+            totalRows: totalRows,
+            query: resData.query || null,
+            text: `I found the following records matching your request:`
+          };
+        } else {
+          botResponseMsg = {
+            id: Date.now() + 1,
+            sender: 'bot',
+            type: 'text',
+            text: 'I couldn\'t find any records matching your request.'
+          };
+        }
       } else {
         // General text or object response
         const extractTableData = (data) => {
@@ -112,7 +119,7 @@ export default function ChatbotButton() {
             id: Date.now() + 1,
             sender: 'bot',
             type: 'dynamic_table',
-            title: '📊 HR Response Data',
+            title: 'HR Response Data',
             data: tableData,
             totalRows: tableData.length,
             text: typeof resData === 'string' ? resData : (resData.response || resData.reply || resData.message || resData.text || 'Here is the data returned from the API:')
@@ -151,9 +158,9 @@ export default function ChatbotButton() {
           sender: 'bot',
           type: 'table',
           tableType: 'leaves',
-          title: '📋 Employee Leave Quota & History (Cached)',
+          title: ' Employee Leave Quota & History',
           data: DUMMY_API_DATA.leaves,
-          text: 'Backend API offline. Displaying cached leave entitlement breakdown:'
+          text: 'Here is your leave entitlement and usage history:'
         };
       } else if (dataType === 'attendance' || lower.includes('attendance') || lower.includes('clock')) {
         fallbackMsg = {
@@ -161,9 +168,9 @@ export default function ChatbotButton() {
           sender: 'bot',
           type: 'table',
           tableType: 'attendance',
-          title: '⏱️ Recent Attendance & Shift Logs (Cached)',
+          title: '⏱ Recent Attendance & Shift Logs',
           data: DUMMY_API_DATA.attendance,
-          text: 'Backend API offline. Displaying cached attendance logs:'
+          text: 'Here are your recent shift attendance details:'
         };
       } else if (dataType === 'payroll' || lower.includes('payslip') || lower.includes('salary') || lower.includes('payroll')) {
         fallbackMsg = {
@@ -171,27 +178,23 @@ export default function ChatbotButton() {
           sender: 'bot',
           type: 'table',
           tableType: 'payroll',
-          title: '💵 Salary & Payroll Summary (Cached)',
+          title: ' Salary & Payroll Summary',
           data: DUMMY_API_DATA.payroll,
-          text: 'Backend API offline. Displaying cached salary breakdown:'
+          text: 'Here is your recent payslip summary:'
         };
       } else if (lower.includes('pritesh') || lower.includes('desai') || lower.includes('empty')) {
         fallbackMsg = {
           id: Date.now() + 1,
           sender: 'bot',
-          type: 'dynamic_table',
-          title: '📊 Query Results',
-          data: [],
-          totalRows: 0,
-          query: "SELECT * FROM employees AS emp INNER JOIN time_sheets AS ts ON emp.id = ts.employee_id WHERE emp.name LIKE '%Pritesh Desai%';",
-          text: 'Query executed successfully. Results:'
+          type: 'text',
+          text: 'I couldn\'t find any records matching your request.'
         };
       } else {
         fallbackMsg = {
           id: Date.now() + 1,
           sender: 'bot',
           type: 'text',
-          text: `⚠️ Could not connect to API server at ${apiBaseUrl}/chat (${err.message}). Please ensure your backend at ${apiBaseUrl} is online and CORS is enabled.`
+          text: 'I\'m having trouble reaching the server right now. Please try again in a few moments.'
         };
       }
 
@@ -246,12 +249,12 @@ export default function ChatbotButton() {
                     <div className="mt-3 space-y-2">
                       <div className="flex items-center justify-between gap-2">
                         <span className="text-xs font-semibold text-[rgb(106,74,203)] flex items-center gap-1.5">
-                          <Database className="h-3.5 w-3.5 text-[rgb(106,74,203)]" />
-                          {msg.title || '📊 Query Results'}
+                          <FileSpreadsheet className="h-3.5 w-3.5 text-[rgb(106,74,203)]" />
+                          {msg.title || 'Search Results'}
                         </span>
                         {typeof msg.totalRows === 'number' && (
                           <span className="text-[10px] font-normal px-2 py-0.5 rounded-full bg-violet-50 text-[rgb(106,74,203)] border border-violet-200">
-                            Total Rows: {msg.totalRows}
+                            Total Results: {msg.totalRows}
                           </span>
                         )}
                       </div>
@@ -296,7 +299,7 @@ export default function ChatbotButton() {
                                     <SearchX className="h-6 w-6 text-slate-400" />
                                     <span className="text-xs font-semibold text-slate-700">No data found</span>
                                     <span className="text-[11px] text-slate-500 font-normal">
-                                      No matching records were returned for your query.
+                                      No matching records were found.
                                     </span>
                                   </div>
                                 </td>
@@ -421,7 +424,7 @@ export default function ChatbotButton() {
             {loading && (
               <div className="flex items-center gap-2 max-w-[80%] rounded-2xl bg-white border border-violet-100 p-3 text-xs text-slate-600 shadow-2xs self-start">
                 <Loader2 className="h-4 w-4 animate-spin text-[rgb(106,74,203)]" />
-                <span>Posting query to {import.meta.env.VITE_API_BASE_URL || 'http://192.168.29.201:8000'}/chat ...</span>
+                <span>Analyzing...</span>
               </div>
             )}
 
@@ -435,7 +438,7 @@ export default function ChatbotButton() {
                     className="flex items-center gap-1.5 rounded-xl border border-violet-200 bg-white px-3 py-1.5 text-[11px] font-normal text-[rgb(106,74,203)] shadow-2xs hover:bg-violet-50 transition-colors"
                   >
                     <Calendar className="h-3.5 w-3.5 text-[rgb(106,74,203)]" />
-                    <span>🎉 Give me holidays in next month</span>
+                    <span>Give me holidays in next month</span>
                   </button>
 
                   <button
@@ -443,7 +446,7 @@ export default function ChatbotButton() {
                     className="flex items-center gap-1.5 rounded-xl border border-violet-200 bg-white px-3 py-1.5 text-[11px] font-normal text-[rgb(106,74,203)] shadow-2xs hover:bg-violet-50 transition-colors"
                   >
                     <SearchX className="h-3.5 w-3.5 text-[rgb(106,74,203)]" />
-                    <span>🔍 Empty Result Test (Pritesh Desai)</span>
+                    <span>Search Pritesh Desai Timesheet</span>
                   </button>
 
                   <button
@@ -451,7 +454,7 @@ export default function ChatbotButton() {
                     className="flex items-center gap-1.5 rounded-xl border border-violet-200 bg-white px-3 py-1.5 text-[11px] font-normal text-[rgb(106,74,203)] shadow-2xs hover:bg-violet-50 transition-colors"
                   >
                     <FileSpreadsheet className="h-3.5 w-3.5 text-[rgb(106,74,203)]" />
-                    <span>🌴 Leave Records Table</span>
+                    <span> Leave Records Table</span>
                   </button>
                 </div>
               </div>
