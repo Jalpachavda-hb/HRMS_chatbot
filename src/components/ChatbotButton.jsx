@@ -21,7 +21,7 @@ export default function ChatbotButton() {
     if (isOpen && employees.length === 0) {
       const fetchEmployees = async () => {
         try {
-          const apiBaseUrl = import.meta.env.VITE_API_BASE_URL;
+          const apiBaseUrl = import.meta.env.VITE_API_BASE_URL || 'https://tdxfswzsclkzywqhyebozw6mny0lygvi.lambda-url.ap-south-1.on.aws';
           const response = await fetch(`${apiBaseUrl}/chat`, {
             method: 'POST',
             headers: {
@@ -67,7 +67,7 @@ export default function ChatbotButton() {
     setInputValue('');
     setLoading(true);
 
-    const apiBaseUrl = import.meta.env.VITE_API_BASE_URL;
+    const apiBaseUrl = import.meta.env.VITE_API_BASE_URL || 'https://tdxfswzsclkzywqhyebozw6mny0lygvi.lambda-url.ap-south-1.on.aws';
     let queryMessage = text;
 
     // Check if query is about timesheets
