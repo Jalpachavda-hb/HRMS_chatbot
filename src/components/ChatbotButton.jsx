@@ -116,16 +116,32 @@ export default function ChatbotButton() {
 
       // Check if response is structured SQL/API object (e.g. { success, query, total_rows, data: [...] })
       if (resData && typeof resData === 'object' && ('data' in resData || 'total_rows' in resData || 'success' in resData)) {
-        const dataArr = Array.isArray(resData.data) ? resData.data : [];
+        const rawData = resData.data;
+        const dataArr = Array.isArray(rawData) ? rawData : [];
         const totalRows = typeof resData.total_rows === 'number' ? resData.total_rows : dataArr.length;
 
-        if (dataArr.length > 0) {
+        // Text replies (greetings, policy answers) arrive as a string or an array of strings:
+        // show them as a paragraph, not as table rows.
+        const isTextReply =
+          typeof rawData === 'string' ||
+          (dataArr.length > 0 && dataArr.every((item) => item === null || typeof item !== 'object'));
+        const rowsArr = dataArr.filter((item) => item && typeof item === 'object');
+
+        if (isTextReply) {
+          const textParts = typeof rawData === 'string' ? [rawData] : dataArr;
+          botResponseMsg = {
+            id: Date.now() + 1,
+            sender: 'bot',
+            type: 'text',
+            text: textParts.filter((part) => part !== null && part !== undefined && String(part).trim() !== '').join('\n\n')
+          };
+        } else if (rowsArr.length > 0) {
           botResponseMsg = {
             id: Date.now() + 1,
             sender: 'bot',
             type: 'dynamic_table',
             title: 'Search Results',
-            data: dataArr,
+            data: rowsArr,
             totalRows: totalRows,
             query: resData.query || null,
             text: `I found the following records matching your request:`
@@ -435,14 +451,13 @@ export default function ChatbotButton() {
                   >
                     <Calendar className="h-3.5 w-3.5 shrink-0 text-[#0b1f3a]" />
                     <span className="leading-none">Give me holidays in next month</span>
-                  </button>
-
-                
+                  </button>           
 
                   <button
                     onClick={() => handleSend('Show Employee Leave Records', 'leaves')}
                     className="inline-flex items-center gap-1.5 rounded-xl border border-[#c3cfe0] bg-white px-3.5 py-2 text-xs font-semibold text-[#0b1f3a] shadow-2xs hover:bg-[#eef2f8] transition-colors"
                   >
+                    
                     <FileSpreadsheet className="h-3.5 w-3.5 shrink-0 text-[#0b1f3a]" />
                     <span className="leading-none">Leave Records Table</span>
                   </button>
