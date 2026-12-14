@@ -3,6 +3,11 @@ import { Bot, X, Send, Download, FileSpreadsheet, Loader2, Calendar, Database, S
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
 
+const API_BASE_URL = import.meta.env.VITE_API_BASE_URL || 'https://tdxfswzsclkzywqhyebozw6mny0lygvi.lambda-url.ap-south-1.on.aws';
+const CHAT_API_URL = import.meta.env.DEV
+  ? '/api/chat'
+  : `${API_BASE_URL.replace(/\/+$/, '')}/chat`;
+
 export default function ChatbotButton() {
   const [isOpen, setIsOpen] = useState(false);
   const [loading, setLoading] = useState(false);
@@ -21,8 +26,7 @@ export default function ChatbotButton() {
     if (isOpen && employees.length === 0) {
       const fetchEmployees = async () => {
         try {
-          const apiBaseUrl = import.meta.env.VITE_API_BASE_URL || 'https://i0yhro3bib.execute-api.ap-south-1.amazonaws.com/';
-          const response = await fetch(`${apiBaseUrl}/chat`, {
+          const response = await fetch(CHAT_API_URL, {
             method: 'POST',
             headers: {
               'accept': 'application/json',
@@ -67,7 +71,6 @@ export default function ChatbotButton() {
     setInputValue('');
     setLoading(true);
 
-    const apiBaseUrl = import.meta.env.VITE_API_BASE_URL || 'https://i0yhro3bib.execute-api.ap-south-1.amazonaws.com/';
     let queryMessage = text;
 
     // Check if query is about timesheets
@@ -93,7 +96,7 @@ export default function ChatbotButton() {
     }
 
     try {
-      const response = await fetch(`${apiBaseUrl}/chat`, {
+      const response = await fetch(CHAT_API_URL, {
         method: 'POST',
         headers: {
           'accept': 'application/json',
@@ -188,7 +191,7 @@ export default function ChatbotButton() {
         id: Date.now() + 1,
         sender: 'bot',
         type: 'text',
-        text: "I'm having trouble reaching the server right now. Please try again in a few moments."
+        text: `API request failed: ${err instanceof Error ? err.message : 'Unknown network error'}. Check the server connection and CORS configuration.`
       };
 
       setMessages((prev) => [...prev, errorMsg]);
@@ -205,9 +208,9 @@ export default function ChatbotButton() {
     <div className="fixed bottom-7 right-7 z-50 flex flex-col items-end font-medium">
       {/* Floating Chat Modal */}
       {isOpen && (
-        <div className="mb-1 flex h-[650px] max-h-[calc(100vh-200px)] w-[92vw] sm:w-[640px] flex-col overflow-hidden rounded-2xl border border-violet-100 bg-white shadow-2xl shadow-violet-950/20 animate-in fade-in slide-in-from-bottom-5 duration-200">
-          {/* Chat Header styled in rgb(106, 74, 203) / #6A4ACB */}
-          <div className="flex items-center justify-between bg-gradient-to-r from-[rgb(106,74,203)] via-[#6A4ACB] to-[#5538b5] px-5 py-3 text-white">
+        <div className="mb-1 flex h-[650px] max-h-[calc(100vh-200px)] w-[92vw] sm:w-[640px] flex-col overflow-hidden rounded-2xl border border-[#d5deea] bg-white shadow-2xl shadow-[#0b1f3a]/20 animate-in fade-in slide-in-from-bottom-5 duration-200">
+          {/* Chat Header styled in navy #0b1f3a */}
+          <div className="flex items-center justify-between bg-[#0b1f3a] px-5 py-3 text-white">
             <div className="flex items-center gap-3">
               <div>
                 <h4 className="text-base font-semibold text-white">Have any question?</h4>
@@ -216,7 +219,7 @@ export default function ChatbotButton() {
             <Button
               variant="ghost"
               size="icon"
-              className="h-10 w-10 text-violet-100 hover:bg-white/20 hover:text-white rounded-xl"
+              className="h-10 w-10 text-slate-200 hover:bg-white/20 hover:text-white rounded-xl"
               onClick={() => setIsOpen(false)}
             >
               <X className="h-5 w-5" />
@@ -232,7 +235,7 @@ export default function ChatbotButton() {
                   className={`max-w-[95%] rounded-2xl px-4 py-3 text-sm leading-relaxed font-medium ${
                     msg.sender === 'bot'
                       ? 'self-start rounded-tl-xs bg-white text-slate-800 border border-slate-200/80 shadow-2xs'
-                      : 'ml-auto rounded-tr-xs bg-[rgb(106,74,203)] text-white shadow-xs'
+                      : 'ml-auto rounded-tr-xs bg-[#0b1f3a] text-white shadow-xs'
                   }`}
                 >
                   <div className="whitespace-pre-wrap">{msg.text}</div>
@@ -241,21 +244,21 @@ export default function ChatbotButton() {
                   {msg.type === 'dynamic_table' && (
                     <div className="mt-3 space-y-2">
                       <div className="flex items-center justify-between gap-2">
-                        <span className="text-xs font-semibold text-[rgb(106,74,203)] inline-flex items-center gap-1.5">
-                          <FileSpreadsheet className="h-3.5 w-3.5 shrink-0 text-[rgb(106,74,203)]" />
+                        <span className="text-xs font-semibold text-[#0b1f3a] inline-flex items-center gap-1.5">
+                          <FileSpreadsheet className="h-3.5 w-3.5 shrink-0 text-[#0b1f3a]" />
                           <span className="leading-none">{msg.title || 'Search Results'}</span>
                         </span>
                         {typeof msg.totalRows === 'number' && (
-                          <span className="text-[8px] font-normal px-2 py-0.5 rounded-full bg-violet-50 text-[rgb(106,74,203)] border border-violet-200">
+                          <span className="text-[8px] font-normal px-2 py-0.5 rounded-full bg-[#eef2f8] text-[#0b1f3a] border border-[#c3cfe0]">
                             Total Results: {msg.totalRows}
                           </span>
                         )}
                       </div>
 
-                      <div className="w-full overflow-x-auto rounded-xl border border-violet-100 bg-white shadow-2xs">
+                      <div className="w-full overflow-x-auto rounded-xl border border-[#d5deea] bg-white shadow-2xs">
                         {msg.data && msg.data.length > 0 ? (
                           <table className="w-full text-left text-sm min-w-[450px]">
-                            <thead className="bg-[rgb(106,74,203)] text-white text-xs font-semibold">
+                            <thead className="bg-[#0b1f3a] text-white text-xs font-semibold">
                               <tr>
                                 {Object.keys(msg.data[0] || {}).map((colKey, colIdx) => (
                                   <th key={colIdx} className="px-3.5 py-2.5 capitalize whitespace-nowrap font-semibold">
@@ -279,7 +282,7 @@ export default function ChatbotButton() {
                         ) : (
                           /* Render Clean "No Data Found" Table */
                           <table className="w-full text-left text-sm min-w-[320px]">
-                            <thead className="bg-[rgb(106,74,203)] text-white text-xs font-semibold">
+                            <thead className="bg-[#0b1f3a] text-white text-xs font-semibold">
                               <tr>
                                 <th className="px-3.5 py-2.5 font-semibold">Result Status</th>
                                 <th className="px-3.5 py-2.5 text-center font-semibold">Total Records</th>
@@ -308,14 +311,14 @@ export default function ChatbotButton() {
                   {msg.type === 'table' && (
                     <div className="mt-3 space-y-2">
                       <div className="flex items-center justify-between">
-                        <span className="text-xs font-semibold text-[rgb(106,74,203)]">{msg.title}</span>
+                        <span className="text-xs font-semibold text-[#0b1f3a]">{msg.title}</span>
                         <span className="text-[10px] font-normal text-slate-400">Scroll horizontally →</span>
                       </div>
 
-                      <div className="w-full overflow-x-auto rounded-xl border border-violet-100 bg-white shadow-2xs">
+                      <div className="w-full overflow-x-auto rounded-xl border border-[#d5deea] bg-white shadow-2xs">
                         {msg.tableType === 'leaves' && (
                           <table className="w-full text-left text-sm min-w-[500px]">
-                            <thead className="bg-[rgb(106,74,203)] text-white text-xs font-semibold">
+                            <thead className="bg-[#0b1f3a] text-white text-xs font-semibold">
                               <tr>
                                 <th className="px-3.5 py-2.5 font-semibold">Leave Type</th>
                                 <th className="px-3.5 py-2.5 text-center font-semibold">Quota</th>
@@ -344,7 +347,7 @@ export default function ChatbotButton() {
 
                         {msg.tableType === 'attendance' && (
                           <table className="w-full text-left text-sm min-w-[550px]">
-                            <thead className="bg-[rgb(106,74,203)] text-white text-xs font-semibold">
+                            <thead className="bg-[#0b1f3a] text-white text-xs font-semibold">
                               <tr>
                                 <th className="px-3.5 py-2.5 font-semibold">Date</th>
                                 <th className="px-3.5 py-2.5 font-semibold">Shift</th>
@@ -375,7 +378,7 @@ export default function ChatbotButton() {
 
                         {msg.tableType === 'payroll' && (
                           <table className="w-full text-left text-sm min-w-[550px]">
-                            <thead className="bg-[rgb(106,74,203)] text-white text-xs font-semibold">
+                            <thead className="bg-[#0b1f3a] text-white text-xs font-semibold">
                               <tr>
                                 <th className="px-3.5 py-2.5 font-semibold">Month</th>
                                 <th className="px-3.5 py-2.5 font-semibold">Basic</th>
@@ -394,9 +397,9 @@ export default function ChatbotButton() {
                                   <td className="px-3.5 py-2.5 font-medium">{row.hra}</td>
                                   <td className="px-3.5 py-2.5 text-[#3d851e] font-medium">{row.bonus}</td>
                                   <td className="px-3.5 py-2.5 text-rose-600 font-medium">{row.tax}</td>
-                                  <td className="px-3.5 py-2.5 font-medium text-[rgb(106,74,203)] whitespace-nowrap">{row.netPay}</td>
+                                  <td className="px-3.5 py-2.5 font-medium text-[#0b1f3a] whitespace-nowrap">{row.netPay}</td>
                                   <td className="px-3.5 py-2.5 text-center">
-                                    <button className="inline-flex items-center justify-center gap-1 rounded-md bg-violet-50 px-2 py-1 text-[11px] font-medium text-[rgb(106,74,203)] border border-violet-200 hover:bg-violet-100 transition-colors">
+                                    <button className="inline-flex items-center justify-center gap-1 rounded-md bg-[#eef2f8] px-2 py-1 text-[11px] font-medium text-[#0b1f3a] border border-[#c3cfe0] hover:bg-[#dde5f0] transition-colors">
                                       <Download className="h-3 w-3 shrink-0" />
                                       <span className="leading-none">PDF</span>
                                     </button>
@@ -415,8 +418,8 @@ export default function ChatbotButton() {
 
             {/* API Fetch Loading Spinner */}
             {loading && (
-              <div className="flex items-center gap-2 max-w-[80%] rounded-2xl bg-white border border-violet-100 p-3 text-xs text-slate-600 shadow-2xs self-start">
-                <Loader2 className="h-4 w-4 animate-spin text-[rgb(106,74,203)]" />
+              <div className="flex items-center gap-2 max-w-[80%] rounded-2xl bg-white border border-[#d5deea] p-3 text-xs text-slate-600 shadow-2xs self-start">
+                <Loader2 className="h-4 w-4 animate-spin text-[#0b1f3a]" />
                 <span>Analyzing...</span>
               </div>
             )}
@@ -428,25 +431,19 @@ export default function ChatbotButton() {
                 <div className="flex flex-wrap gap-2">
                   <button
                     onClick={() => handleSend('give me holidays in next month')}
-                    className="inline-flex items-center gap-1.5 rounded-xl border border-violet-200 bg-white px-3.5 py-2 text-xs font-semibold text-[rgb(106,74,203)] shadow-2xs hover:bg-violet-50 transition-colors"
+                    className="inline-flex items-center gap-1.5 rounded-xl border border-[#c3cfe0] bg-white px-3.5 py-2 text-xs font-semibold text-[#0b1f3a] shadow-2xs hover:bg-[#eef2f8] transition-colors"
                   >
-                    <Calendar className="h-3.5 w-3.5 shrink-0 text-[rgb(106,74,203)]" />
+                    <Calendar className="h-3.5 w-3.5 shrink-0 text-[#0b1f3a]" />
                     <span className="leading-none">Give me holidays in next month</span>
                   </button>
 
-                  <button
-                    onClick={() => handleSend('Search Pritesh Desai timesheet')}
-                    className="inline-flex items-center gap-1.5 rounded-xl border border-violet-200 bg-white px-3.5 py-2 text-xs font-semibold text-[rgb(106,74,203)] shadow-2xs hover:bg-violet-50 transition-colors"
-                  >
-                    <SearchX className="h-3.5 w-3.5 shrink-0 text-[rgb(106,74,203)]" />
-                    <span className="leading-none">Search Pritesh Desai Timesheet</span>
-                  </button>
+                
 
                   <button
                     onClick={() => handleSend('Show Employee Leave Records', 'leaves')}
-                    className="inline-flex items-center gap-1.5 rounded-xl border border-violet-200 bg-white px-3.5 py-2 text-xs font-semibold text-[rgb(106,74,203)] shadow-2xs hover:bg-violet-50 transition-colors"
+                    className="inline-flex items-center gap-1.5 rounded-xl border border-[#c3cfe0] bg-white px-3.5 py-2 text-xs font-semibold text-[#0b1f3a] shadow-2xs hover:bg-[#eef2f8] transition-colors"
                   >
-                    <FileSpreadsheet className="h-3.5 w-3.5 shrink-0 text-[rgb(106,74,203)]" />
+                    <FileSpreadsheet className="h-3.5 w-3.5 shrink-0 text-[#0b1f3a]" />
                     <span className="leading-none">Leave Records Table</span>
                   </button>
                 </div>
@@ -462,12 +459,12 @@ export default function ChatbotButton() {
               value={inputValue}
               onChange={(e) => setInputValue(e.target.value)}
               onKeyDown={handleKeyPress}
-              className="text-sm border-slate-200 bg-slate-50 focus-visible:bg-white focus-visible:ring-[rgb(106,74,203)] text-slate-800 placeholder:text-slate-400 font-semibold"
+              className="text-sm border-slate-200 bg-slate-50 focus-visible:bg-white focus-visible:ring-[#0b1f3a] text-slate-800 placeholder:text-slate-400 font-semibold"
             />
             <Button
               size="icon"
               onClick={() => handleSend()}
-              className="h-10 w-10 shrink-0 rounded-full bg-[rgb(106,74,203)] hover:bg-[#583bb3] text-white shadow-sm font-semibold"
+              className="h-10 w-10 shrink-0 rounded-full bg-[#0b1f3a] hover:bg-[#16325c] text-white shadow-sm font-semibold"
             >
               <Send className="h-4 w-4 text-white" />
             </Button>
@@ -481,7 +478,7 @@ export default function ChatbotButton() {
         className="transition-all transform hover:scale-105 active:scale-95 focus:outline-none cursor-pointer translate-x-3 translate-y-3"
       >
         <img 
-          src="/chatboat.png" 
+          src="/owl.png" 
           alt="Chatbot" 
           className="h-20 w-20 sm:h-24 sm:w-24 object-contain drop-shadow-md animate-float-chatbot" 
         />
